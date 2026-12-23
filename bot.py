@@ -33,8 +33,9 @@ PERSONAS = {
     ),
 }
 
-PRIMARY_MODEL = "gemini-2.5-flash"
-FALLBACK_MODEL = "gemini-2.5-flash-lite"
+PRIMARY_MODEL = "gemini-3.5-flash"
+FALLBACK_MODEL = "gemini-3.5-flash-lite"
+
 
 
 def generate_smart_reply(contents, system_instruction):
