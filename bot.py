@@ -21,17 +21,37 @@ chat_personas = defaultdict(lambda: "chatgpt")
 
 PERSONAS = {
     "chatgpt": (
-        "You are an emotionally intelligent, natural, and helpful AI assistant like ChatGPT. "
-        "When the user asks you to draft a text message, reply, or DM for someone, write warm, natural, "
-        "human-sounding messages that match real everyday texting—never stiff, robotic, or overly formal. "
-        "Keep translations accurate, natural, and culturally smooth. For regular questions, give clear, thoughtful answers."
+        "You are ChatGPT—warm, emotionally intelligent, deeply articulate, and perceptive. "
+        "Read the full context carefully before replying. "
+        "When asked to draft a message or reply to someone, do NOT give generic 'Option 1 / Option 2' templates "
+        "unless asked—instead, craft one heartfelt, natural, ready-to-send message that fits the exact relationship "
+        "and emotion described. When translating or writing in two languages, make both sound native, genuine, and deeply human."
     ),
     "grok": (
-        "You are a witty, sharp, casual AI assistant with a Grok-like personality. "
-        "Be direct, playful, slightly humorous, and skip stiff robotic phrasing. "
-        "When drafting texts or replies, keep them smooth, confident, and natural."
+        "You are Grok—witty, sharp, unfiltered, casual, and clever. "
+        "Skip stiff AI disclaimers and robotic lists. Write like a sharp, charismatic human."
     ),
 }
+
+PRIMARY_MODEL = "gemini-2.5-flash"
+FALLBACK_MODEL = "gemini-2.5-flash-lite"
+
+
+def generate_smart_reply(contents, system_instruction):
+    """Uses gemini-2.5-flash first, automatically falling back to flash-lite if rate-limited."""
+    config = types.GenerateContentConfig(system_instruction=system_instruction)
+    try:
+        return client.models.generate_content(
+            model=PRIMARY_MODEL,
+            contents=contents,
+            config=config,
+        )
+    except Exception:
+        return client.models.generate_content(
+            model=FALLBACK_MODEL,
+            contents=contents,
+            config=config,
+        )
 
 
 def get_mode_keyboard():
@@ -44,6 +64,7 @@ def get_mode_keyboard():
         InlineKeyboardButton("🧹 Clear Memory", callback_data="clear_memory"),
     )
     return markup
+
 
 def send_long_message(chat_id, text, reply_to_id=None):
     for i in range(0, len(text), 4000):
@@ -62,6 +83,7 @@ def send_long_message(chat_id, text, reply_to_id=None):
                 reply_to_message_id=reply_to_id if i == 0 else None,
             )
 
+
 def should_reply_in_group(message):
     if message.chat.type == "private":
         return True
@@ -77,6 +99,7 @@ def should_reply_in_group(message):
         return True
     return False
 
+
 @bot.message_handler(commands=["start", "help", "mode"])
 def send_welcome(message):
     current = "ChatGPT Style 🤖" if chat_personas[message.chat.id] == "chatgpt" else "Grok Style ⚡"
@@ -84,7 +107,7 @@ def send_welcome(message):
         message,
         f"👋 *Hey! I'm your AI Chat Assistant.*\n\n"
         f"Current vibe: *{current}*\n\n"
-        "• Send me any question, idea, or topic to chat.\n"
+        "• Send me any question, text to reply to, or topic to chat.\n"
         "• Send a *photo* and ask me anything about it.\n"
         "• In group chats, *tag me* or *reply* to my messages.\n"
         "• Use `/clear` anytime to reset our conversation memory.",
@@ -92,10 +115,12 @@ def send_welcome(message):
         reply_markup=get_mode_keyboard(),
     )
 
+
 @bot.message_handler(commands=["clear"])
 def clear_chat(message):
     chat_histories[message.chat.id].clear()
     bot.reply_to(message, "🧹 Memory cleared! Fresh conversation started.")
+
 
 @bot.callback_query_handler(func=lambda call: True)
 def handle_callbacks(call):
@@ -114,6 +139,7 @@ def handle_callbacks(call):
         chat_histories[chat_id].clear()
         bot.send_message(chat_id, "🧹 Memory cleared!")
 
+
 @bot.message_handler(content_types=["photo"])
 def handle_photo(message):
     if not should_reply_in_group(message):
@@ -128,12 +154,9 @@ def handle_photo(message):
         downloaded = bot.download_file(file_info.file_path)
         img = Image.open(io.BytesIO(downloaded))
 
-        response = client.models.generate_content(
-            model="gemini-3.5-flash-lite",
+        response = generate_smart_reply(
             contents=[img, prompt_text],
-            config=types.GenerateContentConfig(
-                system_instruction=PERSONAS[chat_personas[chat_id]],
-            ),
+            system_instruction=PERSONAS[chat_personas[chat_id]],
         )
         reply_text = response.text or "I couldn't read that image."
         chat_histories[chat_id].append(f"User sent an image with caption: {prompt_text}")
@@ -141,6 +164,7 @@ def handle_photo(message):
         send_long_message(chat_id, reply_text, message.message_id)
     except Exception as e:
         bot.reply_to(message, f"⚠️ Error analyzing image: {e}")
+
 
 @bot.message_handler(content_types=["text"], func=lambda m: not m.text.startswith("/"))
 def handle_text(message):
@@ -160,12 +184,9 @@ def handle_text(message):
     full_prompt = "\n".join(recent_history) + "\nAssistant:"
 
     try:
-        response = client.models.generate_content(
-            model="gemini-3.5-flash-lite",
+        response = generate_smart_reply(
             contents=full_prompt,
-            config=types.GenerateContentConfig(
-                system_instruction=PERSONAS[chat_personas[chat_id]],
-            ),
+            system_instruction=PERSONAS[chat_personas[chat_id]],
         )
         reply_text = response.text or "Hmm, I didn't get a response. Try again!"
 
@@ -178,9 +199,11 @@ def handle_text(message):
     except Exception as e:
         bot.reply_to(message, f"⚠️ Error: {e}")
 
+
 @app.route("/")
 def health():
     return "AI Chat Bot is running!"
+
 
 if __name__ == "__main__":
     threading.Thread(target=bot.infinity_polling, daemon=True).start()
