@@ -33,27 +33,30 @@ PERSONAS = {
     ),
 }
 
-PRIMARY_MODEL = "gemini-3.8-flash"
-FALLBACK_MODEL = "gemini-3.5-flash-lite"
+import time
 
-
-
+MODELS = [
+    "gemini-3.5-flash-lite",
+    "gemini-3.8-flash",
+    "gemini-3.6-flash",
+]
 
 def generate_smart_reply(contents, system_instruction):
-    """Uses gemini-2.5-flash first, automatically falling back to flash-lite if rate-limited."""
     config = types.GenerateContentConfig(system_instruction=system_instruction)
-    try:
-        return client.models.generate_content(
-            model=PRIMARY_MODEL,
-            contents=contents,
-            config=config,
-        )
-    except Exception:
-        return client.models.generate_content(
-            model=FALLBACK_MODEL,
-            contents=contents,
-            config=config,
-        )
+    last_error = None
+    for model_name in MODELS:
+        for attempt in range(2):
+            try:
+                return client.models.generate_content(
+                    model=model_name,
+                    contents=contents,
+                    config=config,
+                )
+            except Exception as e:
+                last_error = e
+                time.sleep(1)
+    raise last_error
+
 
 
 def get_mode_keyboard():
